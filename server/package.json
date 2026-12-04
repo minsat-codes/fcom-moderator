@@ -1,0 +1,7 @@
+{
+  "name": "fcom-moderator-server",
+  "version": "0.1.0",
+  "description": "AI moderator for F-commerce pages - demo backend",
+  "main": "index.js",
+  "scripts": { "start": "node index.js", "dev": "node --watch index.js" }
+}
