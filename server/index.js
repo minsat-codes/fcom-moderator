@@ -1,81 +1,33 @@
-// Demo backend: plain Node (no packages needed). Will move to Express + MongoDB next.
+// ModBot backend – Node.js + SQLite, no npm packages needed.
 const http = require("http");
-const fs = require("fs");
-const path = require("path");
-const { PRODUCTS, reply, fraudCheck } = require("./bot");
+const { PORT } = require("./lib/env");
+const { Router } = require("./lib/router");
+const { db, now, seedShop, DEFAULT_SETTINGS } = require("./db");
+const { hashPassword } = require("./lib/auth");
+const automation = require("./services/automation");
 
-const PORT = 5000;
-const DB_FILE = path.join(__dirname, "db.json");
-let db = fs.existsSync(DB_FILE) ? JSON.parse(fs.readFileSync(DB_FILE)) : { chats: {}, orders: [] };
-const save = () => fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
-
-function send(res, code, data) {
-  res.writeHead(code, {
-    "Content-Type": "application/json",
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
-  });
-  res.end(JSON.stringify(data));
+// First run: create the demo shop + login
+if (!db.prepare("SELECT COUNT(*) n FROM shops").get().n) {
+  const shopId = Number(db.prepare("INSERT INTO shops (name, settings, created_at) VALUES (?, ?, ?)")
+    .run("Deshi Fashion House", JSON.stringify(DEFAULT_SETTINGS), now()).lastInsertRowid);
+  db.prepare("INSERT INTO users (shop_id, name, email, password_hash, created_at) VALUES (?,?,?,?,?)")
+    .run(shopId, "Demo Seller", "demo@modbot.com", hashPassword("1234"), now());
+  seedShop(shopId);
+  console.log("Created demo shop → login: demo@modbot.com / 1234");
 }
-const body = (req) => new Promise((ok) => { let d = ""; req.on("data", (c) => (d += c)); req.on("end", () => ok(d ? JSON.parse(d) : {})); });
 
-http.createServer(async (req, res) => {
-  if (req.method === "OPTIONS") return send(res, 204, {});
-  const url = req.url.split("?")[0];
+const router = new Router();
+router.get("/", (req, res) => res.text(200, "ModBot API is running. Open the frontend at http://localhost:5173"));
+router.get("/api/health", () => ({ ok: true, time: new Date().toISOString() }));
+require("./routes/auth")(router);
+require("./routes/shop")(router);
+require("./routes/catalog")(router);
+require("./routes/inbox")(router);
+require("./routes/posts")(router);
+require("./routes/orders")(router);
+require("./routes/webhook")(router);
 
-  if (req.method === "GET" && url === "/api/products") return send(res, 200, PRODUCTS);
-  if (req.method === "GET" && url === "/api/orders") return send(res, 200, db.orders.slice().reverse());
-  if (req.method === "GET" && url === "/api/stats") {
-    const o = db.orders;
-    return send(res, 200, {
-      orders: o.length,
-      revenue: o.reduce((a, x) => a + x.total, 0),
-      risky: o.filter((x) => x.fraud.level === "high").length,
-      chats: Object.keys(db.chats).length,
-      handovers: Object.values(db.chats).filter((c) => c.state.handover).length,
-    });
-  }
-
-  // Customer sends a message (simulates Messenger webhook)
-  if (req.method === "POST" && url === "/api/chat") {
-    const { customerId = "demo", text = "" } = await body(req);
-    const chat = (db.chats[customerId] ||= { state: {}, messages: [] });
-    chat.messages.push({ from: "customer", text, at: Date.now() });
-    const r = reply(text, chat.state);
-    chat.state = r.s;
-    let order = null, msg = r.msg;
-    if (r.confirm) {
-      const s = chat.state;
-      order = {
-        id: "ORD-" + (1000 + db.orders.length + 1),
-        customerId, name: s.name, phone: s.phone, address: s.address,
-        product: s.product, size: s.size || "-", qty: s.qty, total: s.total,
-        status: "pending", createdAt: new Date().toISOString(),
-      };
-      order.fraud = fraudCheck(order);
-      db.orders.push(order);
-      msg = order.fraud.level === "high"
-        ? `Order ${order.id} received. Delivery charge ৳${s.delivery} advance bKash korle order confirm hobe 🙏`
-        : `Dhonnobad! Order ${order.id} confirmed ✅ 2-3 diner moddhe delivery.`;
-      chat.state = {};
-    }
-    chat.messages.push({ from: "bot", text: msg, at: Date.now() });
-    save();
-    return send(res, 200, { reply: msg, order });
-  }
-
-  // Owner books courier (mock Steadfast)
-  const m = url.match(/^\/api\/orders\/(ORD-\d+)\/book$/);
-  if (req.method === "POST" && m) {
-    const o = db.orders.find((x) => x.id === m[1]);
-    if (!o) return send(res, 404, { error: "not found" });
-    o.status = "booked";
-    o.tracking = "SF" + Math.floor(10000000 + Math.random() * 89999999);
-    save();
-    return send(res, 200, o);
-  }
-
-  if (req.method === "POST" && url === "/api/reset") { db = { chats: {}, orders: [] }; save(); return send(res, 200, { ok: true }); }
-  send(res, 404, { error: "route not found" });
-}).listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
+http.createServer((req, res) => router.handle(req, res)).listen(PORT, () => {
+  console.log(`ModBot server running on http://localhost:${PORT}`);
+  automation.start();
+});

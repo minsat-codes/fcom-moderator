@@ -1,7 +1,12 @@
 {
-  "name": "fcom-moderator-server",
-  "version": "0.1.0",
-  "description": "AI moderator for F-commerce pages - demo backend",
+  "name": "modbot-server",
+  "version": "1.0.0",
+  "description": "ModBot backend - AI moderator for F-commerce (Node.js + SQLite, no packages)",
   "main": "index.js",
-  "scripts": { "start": "node index.js", "dev": "node --watch index.js" }
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "reset-db": "node -e \"['modbot.db','modbot.db-wal','modbot.db-shm'].forEach(f=>{try{require('fs').unlinkSync(f)}catch{}});console.log('Database deleted. Run npm start to recreate demo data.')\""
+  }
 }

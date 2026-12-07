@@ -1,0 +1,13 @@
+{
+  "name": "modbot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ModBot – AI moderator for Facebook shops (F-commerce). React + Node.js + SQLite.",
+  "scripts": {
+    "setup": "cd client && npm install",
+    "start": "node start.js",
+    "server": "cd server && npm start",
+    "client": "cd client && npm run dev",
+    "reset-db": "cd server && npm run reset-db"
+  }
+}

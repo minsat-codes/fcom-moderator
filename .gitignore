@@ -1,22 +1,22 @@
 # Dependencies
 node_modules/
 
-# Local demo database
+# Local database (each PC creates its own demo data)
+server/modbot.db
+server/modbot.db-*
 server/db.json
 
 # Build output
 client/dist/
 dist/
 
-# Environment variables / secrets (API keys go here later)
+# Secrets
 .env
 .env.*
 !.env.example
 
 # Logs
 npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
 *.log
 
 # Editor / OS files
